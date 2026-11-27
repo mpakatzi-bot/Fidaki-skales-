@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Φιδάκι - Προσβάσιμο Παιχνίδι</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    /* Βασική γραμματοσειρά και αποτροπή οριζόντιας κύλισης */
+    * {
+      box-sizing: border-box;
+      font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      overflow-x: hidden;
+      background-color: #f1f5f9;
+      color: #0f172a;
+    }
+
+    /* Εστίαση με έντονο περίγραμμα για ευκολία στο TalkBack και την πλοήγηση */
+    button:focus-visible,
+    [tabindex]:focus-visible {
+      outline: 4px solid #f59e0b;
+      outline-offset: 2px;
+    }
+
+    /* Κουμπιά μεγάλου μεγέθους με απτική αίσθηση */
+    .game-btn {
+      width: 100%;
+      min-height: 60px;
+      border-radius: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      touch-action: manipulation;
+      transition: transform 0.12s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .game-btn:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+
+    .game-btn:disabled {
+      background-color: #cbd5e1 !important;
+      color: #64748b !important;
+      box-shadow: none !important;
+      cursor: not-allowed;
+    }
+
+    /* Ενεργή κάρτα παίκτη */
+    .player-card.is-active {
+      border-color: #1d4ed8;
+      background-color: #eff6ff;
+      box-shadow: 0 4px 12px rgba(29, 78, 216, 0.14);
+    }
+
+    /* Ταμπλό 10x10 */
+    .board-grid {
+      display: grid;
+      grid-template-columns: repeat(10, minmax(0, 1fr));
+      gap: 2px;
+      width: 100%;
+      background-color: #334155;
+      border: 2px solid #334155;
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    .board-cell {
+      aspect-ratio: 1 / 1;
+      background-color: #ffffff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-size: clamp(0.6rem, 2.2vw, 0.8rem);
+      font-weight: 700;
+      color: #1e293b;
+      padding: 1px;
+      line-height: 1.05;
+    }
+
+    .board-cell.is-ladder {
+      background-color: #dcfce7;
+      color: #14532d;
+    }
+
+    .board-cell.is-snake {
+      background-color: #fee2e2;
+      color: #7f1d1d;
+    }
+
+    .token-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      margin-top: 2px;
+      min-height: 10px;
+    }
+
+    .token-p1 {
+      width: 10px;
+      height: 10px;
+      border-radius: 9999px;
+      background-color: #1d4ed8;
+      border: 1.5px solid #ffffff;
+      box-shadow: 0 0 2px rgba(0, 0, 0, 0.4);
+    }
+
+    .token-p2 {
+      width: 10px;
+      height: 10px;
+      border-radius: 9999px;
+      background-color: #dc2626;
+      border: 1.5px solid #ffffff;
+      box-shadow: 0 0 2px rgba(0, 0, 0, 0.4);
+    }
+  </style>
+</head>
+<body class="min-h-screen w-full py-4 px-3 sm:px-5 flex justify-center items-start">
+  <main class="w-full max-w-lg bg-white rounded-3xl p-4 sm:p-6 shadow-xl border border-slate-200">
+    <!-- Τίτλος παιχνιδιού -->
+    <header class="text-center mb-4">
+      <h1 class="text-2xl sm:text-3xl font-extrabold text-blue-900 tracking-tight rounded-xl">
+        🎲 Φιδάκι
+      </h1>
+    </header>
+
+    <!-- Επιλογή λειτουργίας παιχνιδιού: 1 Παίκτης (με Υπολογιστή) ή 2 Παίκτες -->
+    <section aria-label="Επιλογή λειτουργίας παιχνιδιού" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-4">
+      <button
+        id="modeCpuBtn"
+        type="button"
+        aria-pressed="true"
+        class="game-btn px-3 py-3 text-base rounded-xl border-2 border-blue-800 bg-blue-800 text-white"
+      >
+        🤖 1 Παίκτης (με Υπολογιστή)
+      </button>
+      <button
+        id="mode2pBtn"
+        type="button"
+        aria-pressed="false"
+        class="game-btn px-3 py-3 text-base rounded-xl border-2 border-blue-800 bg-white text-blue-900 hover:bg-blue-50"
+      >
+        👥 2 Παίκτες
+      </button>
+    </section>
+
+    <!-- Πίνακας θέσεων παικτών -->
+    <section aria-label="Θέσεις παικτών στο ταμπλό" class="grid grid-cols-2 gap-3 mb-4">
+      <div id="cardP1" class="player-card is-active rounded-2xl p-3 bg-slate-100 border-2 border-transparent text-center">
+        <span id="nameP1" class="block text-sm sm:text-base font-bold text-slate-800 mb-1">
+          Εσύ (Μπλε)
+        </span>
+        <span id="posP1" class="block text-2xl font-extrabold text-blue-800">
+          1
+        </span>
+      </div>
+      <div id="cardP2" class="player-card rounded-2xl p-3 bg-slate-100 border-2 border-transparent text-center">
+        <span id="nameP2" class="block text-sm sm:text-base font-bold text-slate-800 mb-1">
+          Υπολογιστής (Κόκκινο)
+        </span>
+        <span id="posP2" class="block text-2xl font-extrabold text-red-700">
+          1
+        </span>
+      </div>
+    </section>
+
+    <!-- Περιοχή ανακοινώσεων TalkBack -->
+    <div
+      id="statusBox"
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+      class="w-full min-h-[92px] rounded-2xl bg-amber-50 border-2 border-amber-400 p-4 mb-4 text-lg sm:text-xl font-semibold leading-relaxed text-slate-900 flex items-center justify-center text-center"
+    >
+      Καλώς ήρθες! Λειτουργία 1 Παίκτη με Υπολογιστή. Βρίσκεστε και οι δύο στο τετράγωνο 1. Πάτησε «Ρίξε το Ζάρι» για να ξεκινήσεις.
+    </div>
+
+    <!-- Κύρια και δευτερεύοντα κουμπιά ελέγχου -->
+    <div class="space-y-3">
+      <button
+        id="rollBtn"
+        type="button"
+        aria-label="Ρίξε το Ζάρι"
+        class="game-btn px-4 py-4 text-xl sm:text-2xl bg-blue-800 text-white hover:bg-blue-900 shadow-md shadow-blue-900/20"
+      >
+        🎲 Ρίξε το Ζάρι
+      </button>
+
+      <button
+        id="whereBtn"
+        type="button"
+        aria-label="Πού είμαστε;"
+        class="game-btn px-4 py-3.5 text-lg sm:text-xl bg-emerald-700 text-white hover:bg-emerald-800"
+      >
+        📍 Πού είμαστε;
+      </button>
+
+      <button
+        id="soundBtn"
+        type="button"
+        aria-pressed="true"
+        aria-label="Ήχος: Ενεργός"
+        class="game-btn px-4 py-3.5 text-lg sm:text-xl bg-slate-700 text-white hover:bg-slate-800"
+      >
+        🔊 Ήχος: Ενεργός
+      </button>
+
+      <button
+        id="resetBtn"
+        type="button"
+        aria-label="Νέο Παιχνίδι"
+        class="game-btn px-4 py-3.5 text-lg sm:text-xl bg-red-700 text-white hover:bg-red-800"
+      >
+        🔄 Νέο Παιχνίδι
+      </button>
+    </div>
+
+    <!-- Οπτικό ταμπλό 100 τετραγώνων σε ζιγκ-ζαγκ διάταξη -->
+    <section aria-label="Ταμπλό παιχνιδιού 100 τετραγώνων" aria-hidden="true" class="mt-5">
+      <div id="boardGrid" class="board-grid"></div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      "use strict";
+
+      // Σκάλες: τετράγωνο βάσης -> τετράγωνο κορυφής
+      const LADDERS = {
+        3: 22,
+        5: 8,
+        11: 26,
+        20: 29,
+        27: 56,
+        36: 44,
+        51: 67,
+        71: 92,
+        80: 99
+      };
+
+      // Φίδια: τετράγωνο κεφαλιού -> τετράγωνο ουράς
+      const SNAKES = {
+        17: 4,
+        19: 7,
+        21: 9,
+        43: 34,
+        54: 31,
+        62: 18,
+        64: 60,
+        87: 24,
+        95: 75,
+        98: 79
+      };
+
+      // Κατάσταση παιχνιδιού
+      let twoPlayersMode = false; // false = 1 Παίκτης (με Υπολογιστή), true = 2 Παίκτες
+      let p1Pos = 1;
+      let p2Pos = 1;
+      let currentTurn = 1; // 1 ή 2
+      let isBusy = false;
+      let gameOver = false;
+      let soundEnabled = true;
+      let audioCtx = null;
+
+      // Χρονόμετρα ασφαλείας για καθαρό μηδενισμό
+      let diceResultTimer = null;
+      let cpuTurnTimer = null;
+
+      // Στοιχεία DOM
+      const modeCpuBtn = document.getElementById("modeCpuBtn");
+      const mode2pBtn = document.getElementById("mode2pBtn");
+      const cardP1 = document.getElementById("cardP1");
+      const cardP2 = document.getElementById("cardP2");
+      const nameP1 = document.getElementById("nameP1");
+      const nameP2 = document.getElementById("nameP2");
+      const posP1 = document.getElementById("posP1");
+      const posP2 = document.getElementById("posP2");
+      const statusBox = document.getElementById("statusBox");
+      const rollBtn = document.getElementById("rollBtn");
+      const whereBtn = document.getElementById("whereBtn");
+      const soundBtn = document.getElementById("soundBtn");
+      const resetBtn = document.getElementById("resetBtn");
+      const boardGrid = document.getElementById("boardGrid");
+
+      /**
+       * Ακυρώνει τυχόν ενεργούς χρονοδιακόπτες γύρου ώστε να μην υπάρχουν διπλές κινήσεις.
+       */
+      function clearTimers() {
+        if (diceResultTimer !== null) {
+          clearTimeout(diceResultTimer);
+          diceResultTimer = null;
+        }
+        if (cpuTurnTimer !== null) {
+          clearTimeout(cpuTurnTimer);
+          cpuTurnTimer = null;
+        }
+      }
+
+      /**
+       * Αρχικοποιεί και επαναφέρει με ασφάλεια το Web Audio API AudioContext.
+       */
+      function initAudio() {
+        try {
+          if (!audioCtx) {
+            const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
+            if (AudioContextCtor) {
+              audioCtx = new AudioContextCtor();
+            }
+          }
+          if (audioCtx && audioCtx.state === "suspended") {
+            audioCtx.resume().catch(function () {
+              // Αγνοούμε σφάλματα περιορισμού αυτόματης αναπαραγωγής
+            });
+          }
+        } catch (err) {
+          // Το παιχνίδι συνεχίζει απρόσκοπτα ακόμη κι αν δεν υποστηρίζεται ο ήχος
+        }
+      }
+
+      /**
+       * Ρεαλιστικός, δυνατός ήχος ξύλινου ζαριού που κροταλίζει και αναπηδά (~1 δευτερόλεπτο).
+       */
+      function playDiceSound() {
+        if (!soundEnabled) return;
+        initAudio();
+        if (!audioCtx) return;
+
+        try {
+          const now = audioCtx.currentTime;
+          const bounces = [0, 0.14, 0.27, 0.39, 0.5, 0.62, 0.76, 0.92];
+
+          bounces.forEach(function (offset, idx) {
+            const t = now + offset;
+            const intensity = Math.max(0.28, 1 - idx * 0.085);
+
+            // Φιλτραρισμένος θόρυβος κρούσης σε ξύλινη επιφάνεια
+            const duration = 0.048;
+            const sampleCount = Math.max(1, Math.floor(audioCtx.sampleRate * duration));
+            const buffer = audioCtx.createBuffer(1, sampleCount, audioCtx.sampleRate);
+            const channelData = buffer.getChannelData(0);
+
+            for (let i = 0; i < sampleCount; i++) {
+              const decay = Math.exp(-i / (sampleCount * 0.28));
+              channelData[i] = (Math.random() * 2 - 1) * decay;
+            }
+
+            const noiseSource = audioCtx.createBufferSource();
+            noiseSource.buffer = buffer;
+
+            const bandpass = audioCtx.createBiquadFilter();
+            bandpass.type = "bandpass";
+            bandpass.frequency.setValueAtTime(950 + (idx % 3) * 280, t);
+            bandpass.Q.setValueAtTime(3.2, t);
+
+            const noiseGain = audioCtx.createGain();
+            noiseGain.gain.setValueAtTime(1.0 * intensity, t);
+            noiseGain.gain.exponentialRampToValueAtTime(0.01, t + duration);
+
+            noiseSource.connect(bandpass);
+            bandpass.connect(noiseGain);
+            noiseGain.connect(audioCtx.destination);
+            noiseSource.start(t);
+            noiseSource.stop(t + duration + 0.005);
+
+            // Χαμηλός ξύλινος τόνος αναπήδησης
+            const osc = audioCtx.createOscillator();
+            const oscGain = audioCtx.createGain();
+            osc.type = "triangle";
+            osc.frequency.setValueAtTime(350 + (idx % 2) * 95, t);
+            osc.frequency.exponentialRampToValueAtTime(135, t + 0.042);
+
+            oscGain.gain.setValueAtTime(0.8 * intensity, t);
+            oscGain.gain.exponentialRampToValueAtTime(0.01, t + 0.042);
+
+            osc.connect(oscGain);
+            oscGain.connect(audioCtx.destination);
+            osc.start(t);
+            osc.stop(t + 0.046);
+          });
+        } catch (err) {
+          // Ασφαλής έξοδος χωρίς διακοπή ροής
+        }
+      }
+
+      /**
+       * Ενθουσιώδης ανοδική μελωδία όταν ανεβαίνει παίκτης σε σκάλα.
+       */
+      function playLadderSound() {
+        if (!soundEnabled) return;
+        initAudio();
+        if (!audioCtx) return;
+
+        try {
+          const now = audioCtx.currentTime;
+          const notes = [392.0, 493.88, 587.33, 783.99, 987.77];
+
+          notes.forEach(function (freq, idx) {
+            const start = now + idx * 0.11;
+            const len = 0.24;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+
+            osc.type = "triangle";
+            osc.frequency.setValueAtTime(freq, start);
+
+            gain.gain.setValueAtTime(0.62, start);
+            gain.gain.exponentialRampToValueAtTime(0.01, start + len);
+
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(start);
+            osc.stop(start + len + 0.02);
+          });
+        } catch (err) {
+          // Ασφαλής έξοδος
+        }
+      }
+
+      /**
+       * Καθοδικό σφύριγμα / γλίστρημα όταν τον παίκτη τον τρώει φίδι.
+       */
+      function playSnakeSound() {
+        if (!soundEnabled) return;
+        initAudio();
+        if (!audioCtx) return;
+
+        try {
+          const now = audioCtx.currentTime;
+          const duration = 0.8;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+
+          osc.type = "sawtooth";
+          osc.frequency.setValueAtTime(640, now);
+          osc.frequency.exponentialRampToValueAtTime(125, now + duration);
+
+          gain.gain.setValueAtTime(0.52, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + duration);
+
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + duration + 0.02);
+        } catch (err) {
+          // Ασφαλής έξοδος
+        }
+      }
+
+      /**
+       * Ενθουσιώδης φανφάρα νίκης όταν κάποιος φτάσει στο 100.
+       */
+      function playWinSound() {
+        if (!soundEnabled) return;
+        initAudio();
+        if (!audioCtx) return;
+
+        try {
+          const now = audioCtx.currentTime;
+          const notes = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5];
+          const offsets = [0, 0.13, 0.26, 0.4, 0.6, 0.75];
+          const lengths = [0.12, 0.12, 0.13, 0.18, 0.13, 0.48];
+
+          notes.forEach(function (freq, idx) {
+            const start = now + offsets[idx];
+            const len = lengths[idx];
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+
+            osc.type = "triangle";
+            osc.frequency.setValueAtTime(freq, start);
+
+            gain.gain.setValueAtTime(0.66, start);
+            gain.gain.exponentialRampToValueAtTime(0.01, start + len);
+
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(start);
+            osc.stop(start + len + 0.02);
+          });
+        } catch (err) {
+          // Ασφαλής έξοδος
+        }
+      }
+
+      /**
+       * Ανακοινώνει κείμενο στο πλαίσιο κατάστασης (aria-live="polite") για το TalkBack.
+       */
+      function announce(text) {
+        statusBox.textContent = text;
+      }
+
+      /**
+       * Ενημερώνει τα κουμπιά λειτουργίας και τις ετικέτες των παικτών.
+       */
+      function updateModeUI() {
+        if (twoPlayersMode) {
+          mode2pBtn.setAttribute("aria-pressed", "true");
+          mode2pBtn.className = "game-btn px-3 py-3 text-base rounded-xl border-2 border-blue-800 bg-blue-800 text-white";
+
+          modeCpuBtn.setAttribute("aria-pressed", "false");
+          modeCpuBtn.className = "game-btn px-3 py-3 text-base rounded-xl border-2 border-blue-800 bg-white text-blue-900 hover:bg-blue-50";
+
+          nameP1.textContent = "Παίκτης 1 (Μπλε)";
+          nameP2.textContent = "Παίκτης 2 (Κόκκινο)";
+        } else {
+          modeCpuBtn.setAttribute("aria-pressed", "true");
+          modeCpuBtn.className = "game-btn px-3 py-3 text-base rounded-xl border-2 border-blue-800 bg-blue-800 text-white";
+
+          mode2pBtn.setAttribute("aria-pressed", "false");
+          mode2pBtn.className = "game-btn px-3 py-3 text-base rounded-xl border-2 border-blue-800 bg-white text-blue-900 hover:bg-blue-50";
+
+          nameP1.textContent = "Εσύ (Μπλε)";
+          nameP2.textContent = "Υπολογιστής (Κόκκινο)";
+        }
+      }
+
+      /**
+       * Σχεδιάζει το ταμπλό 100 τετραγώνων σε διάταξη ζιγκ-ζαγκ από το 100 (πάνω αριστερά) έως το 1 (κάτω αριστερά).
+       */
+      function renderBoard() {
+        try {
+          boardGrid.innerHTML = "";
+
+          for (let row = 9; row >= 0; row--) {
+            const leftToRight = row % 2 === 0;
+            for (let col = 0; col < 10; col++) {
+              const squareNum = leftToRight
+                ? row * 10 + col + 1
+                : row * 10 + (10 - col);
+
+              const cell = document.createElement("div");
+              cell.className = "board-cell";
+
+              if (LADDERS[squareNum]) {
+                cell.classList.add("is-ladder");
+              } else if (SNAKES[squareNum]) {
+                cell.classList.add("is-snake");
+              }
+
+              let label = String(squareNum);
+              if (LADDERS[squareNum]) label += "🪜";
+              if (SNAKES[squareNum]) label += "🐍";
+
+              const numSpan = document.createElement("span");
+              numSpan.textContent = label;
+              cell.appendChild(numSpan);
+
+              const tokensDiv = document.createElement("div");
+              tokensDiv.className = "token-row";
+
+              if (p1Pos === squareNum) {
+                const t1 = document.createElement("span");
+                t1.className = "token-p1";
+                tokensDiv.appendChild(t1);
+              }
+              if (p2Pos === squareNum) {
+                const t2 = document.createElement("span");
+                t2.className = "token-p2";
+                tokensDiv.appendChild(t2);
+              }
+
+              cell.appendChild(tokensDiv);
+              boardGrid.appendChild(cell);
+            }
+          }
+
+          posP1.textContent = String(p1Pos);
+          posP2.textContent = String(p2Pos);
+
+          if (!gameOver && currentTurn === 1) {
+            cardP1.classList.add("is-active");
+            cardP2.classList.remove("is-active");
+          } else if (!gameOver && currentTurn === 2) {
+            cardP2.classList.add("is-active");
+            cardP1.classList.remove("is-active");
+          } else {
+            cardP1.classList.remove("is-active");
+            cardP2.classList.remove("is-active");
+          }
+        } catch (err) {
+          // Αποφυγή σφάλματος απόδοσης
+        }
+      }
+
+      /**
+       * Επαναφέρει το παιχνίδι στην αρχή με την επιλεγμένη λειτουργία παικτών.
+       */
+      function startNewGame(enableTwoPlayers) {
+        initAudio();
+        clearTimers();
+
+        twoPlayersMode = Boolean(enableTwoPlayers);
+        p1Pos = 1;
+        p2Pos = 1;
+        currentTurn = 1;
+        isBusy = false;
+        gameOver = false;
+        rollBtn.disabled = false;
+
+        updateModeUI();
+        renderBoard();
+
+        if (twoPlayersMode) {
+          announce("Νέο παιχνίδι σε λειτουργία 2 παικτών. Και οι δύο στο τετράγωνο 1. Ξεκινάει ο Παίκτης 1. Πάτησε «Ρίξε το Ζάρι».");
+        } else {
+          announce("Νέο παιχνίδι σε λειτουργία 1 παίκτη με Υπολογιστή. Βρίσκεστε και οι δύο στο τετράγωνο 1. Ξεκινάς εσύ. Πάτησε «Ρίξε το Ζάρι».");
+        }
+      }
+
+      /**
+       * Εκτελεί έναν πλήρη γύρο (ήχο ζαριού, αποτέλεσμα, σκάλα/φίδι, νίκη, εναλλαγή σειράς).
+       */
+      function playTurn(playerNumber) {
+        const isP1 = playerNumber === 1;
+        const p2Nom = twoPlayersMode ? "Ο Παίκτης 2" : "Ο Υπολογιστής";
+        const p2Gen = twoPlayersMode ? "του Παίκτη 2" : "του Υπολογιστή";
+
+        const rollPrefix = isP1
+          ? (twoPlayersMode ? "Ο Παίκτης 1 έριξε" : "Έριξες")
+          : (p2Nom + " έριξε");
+
+        const currentPosText = isP1
+          ? (twoPlayersMode ? "Ο Παίκτης 1 βρίσκεται" : "Βρίσκεσαι")
+          : (p2Nom + " βρίσκεται");
+
+        playDiceSound();
+
+        diceResultTimer = setTimeout(function () {
+          if (gameOver) return;
+
+          try {
+            const dice = Math.floor(Math.random() * 6) + 1;
+            let pos = isP1 ? p1Pos : p2Pos;
+            const target = pos + dice;
+            let msg = rollPrefix + " " + dice + ". ";
+
+            if (target > 100) {
+              const needed = 100 - pos;
+              msg += "Χρειάζεται ακριβώς " + needed + " για το 100, οπότε μένει στο τετράγωνο " + pos + ". ";
+            } else {
+              pos = target;
+              if (LADDERS[pos]) {
+                const top = LADDERS[pos];
+                playLadderSound();
+                msg += "Σκάλα στο τετράγωνο " + pos + "! Ανεβαίνει στο τετράγωνο " + top + "! ";
+                pos = top;
+              } else if (SNAKES[pos]) {
+                const tail = SNAKES[pos];
+                playSnakeSound();
+                msg += "Φίδι στο τετράγωνο " + pos + "! Κατεβαίνει στο τετράγωνο " + tail + ". ";
+                pos = tail;
+              } else {
+                msg += currentPosText + " τώρα στο τετράγωνο " + pos + ". ";
+              }
+            }
+
+            if (isP1) {
+              p1Pos = pos;
+            } else {
+              p2Pos = pos;
+            }
+
+            renderBoard();
+
+            if (pos === 100) {
+              gameOver = true;
+              isBusy = false;
+              rollBtn.disabled = true;
+              playWinSound();
+              const winner = isP1
+                ? (twoPlayersMode ? "Ο Παίκτης 1" : "Εσύ")
+                : p2Nom;
+              announce("🎉 Συγχαρητήρια! " + winner + " έφτασε στο 100 και κέρδισε το παιχνίδι! Πάτησε «Νέο Παιχνίδι» για να ξαναπαίξετε.");
+              return;
+            }
+
+            if (isP1) {
+              currentTurn = 2;
+              renderBoard();
+              if (twoPlayersMode) {
+                isBusy = false;
+                rollBtn.disabled = false;
+                announce(msg + "Σειρά του Παίκτη 2! Πάτησε «Ρίξε το Ζάρι».");
+              } else {
+                announce(msg + "Σειρά " + p2Gen + "...");
+                cpuTurnTimer = setTimeout(function () {
+                  if (!gameOver) {
+                    playTurn(2);
+                  }
+                }, 2200);
+              }
+            } else {
+              currentTurn = 1;
+              isBusy = false;
+              rollBtn.disabled = false;
+              renderBoard();
+              if (twoPlayersMode) {
+                announce(msg + "Σειρά του Παίκτη 1! Πάτησε «Ρίξε το Ζάρι».");
+              } else {
+                announce(msg + "Δική σου σειρά! Πάτησε «Ρίξε το Ζάρι».");
+              }
+            }
+          } catch (err) {
+            // Επαναφορά κατάστασης αν προκύψει σφάλμα
+            isBusy = false;
+            rollBtn.disabled = false;
+            announce("Παρουσιάστηκε ένα πρόβλημα στον γύρο. Μπορείς να πατήσεις ξανά «Ρίξε το Ζάρι».");
+          }
+        }, 1050);
+      }
+
+      // Συνδέσεις χειριστηρίων
+      modeCpuBtn.addEventListener("click", function () {
+        startNewGame(false);
+      });
+
+      mode2pBtn.addEventListener("click", function () {
+        startNewGame(true);
+      });
+
+      rollBtn.addEventListener("click", function () {
+        if (isBusy || gameOver) return;
+        if (!twoPlayersMode && currentTurn === 2) return;
+
+        initAudio();
+        isBusy = true;
+        rollBtn.disabled = true;
+
+        if (currentTurn === 1) {
+          announce(twoPlayersMode ? "Ρίχνει το ζάρι ο Παίκτης 1..." : "Ρίχνεις το ζάρι...");
+          playTurn(1);
+        } else {
+          announce("Ρίχνει το ζάρι ο Παίκτης 2...");
+          playTurn(2);
+        }
+      });
+
+      whereBtn.addEventListener("click", function () {
+        initAudio();
+        const p1Label = twoPlayersMode ? "Ο Παίκτης 1" : "Εσύ";
+        const p2Label = twoPlayersMode ? "ο Παίκτης 2" : "ο Υπολογιστής";
+
+        let turnInfo = "Το παιχνίδι έχει ολοκληρωθεί.";
+        if (!gameOver) {
+          if (currentTurn === 1) {
+            turnInfo = twoPlayersMode ? "Είναι η σειρά του Παίκτη 1." : "Είναι η δική σου σειρά.";
+          } else {
+            turnInfo = twoPlayersMode ? "Είναι η σειρά του Παίκτη 2." : "Παίζει ο Υπολογιστής.";
+          }
+        }
+
+        announce(p1Label + " βρίσκεστε στο τετράγωνο " + p1Pos + " και " + p2Label + " στο τετράγωνο " + p2Pos + ". " + turnInfo);
+      });
+
+      soundBtn.addEventListener("click", function () {
+        soundEnabled = !soundEnabled;
+        if (soundEnabled) {
+          initAudio();
+          soundBtn.textContent = "🔊 Ήχος: Ενεργός";
+          soundBtn.setAttribute("aria-pressed", "true");
+          soundBtn.setAttribute("aria-label", "Ήχος: Ενεργός");
+          announce("Τα ηχητικά εφέ ενεργοποιήθηκαν.");
+        } else {
+          soundBtn.textContent = "🔇 Ήχος: Ανενεργός";
+          soundBtn.setAttribute("aria-pressed", "false");
+          soundBtn.setAttribute("aria-label", "Ήχος: Ανενεργός");
+          announce("Τα ηχητικά εφέ απενεργοποιήθηκαν.");
+        }
+      });
+
+      resetBtn.addEventListener("click", function () {
+        startNewGame(twoPlayersMode);
+      });
+
+      // Αρχική απόδοση διεπαφής
+      updateModeUI();
+      renderBoard();
+    })();
+  </script>
+</body>
+</html>
